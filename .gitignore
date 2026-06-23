@@ -1,0 +1,10 @@
+# Runtime artifacts — machine-specific, may contain local paths. Never commit.
+*.log
+*.bak
+*.dream-orig.bak
+patched-binary
+*.lock
+*.new
+
+# OS cruft
+.DS_Store
