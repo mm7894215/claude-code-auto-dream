@@ -53,15 +53,19 @@ Trade-off: the **first** launch after an upgrade still runs the un-patched new b
 
 ## How it works
 
-Claude Code hides auto-dream behind a feature gate. A small minified function — call it the *gate function* — decides whether the feature is enabled. Its name changes every release (`i36` → `Kqn` → `Q8n` → …), so this tool never hardcodes it. It matches the function's **stable logic shape** instead:
+Claude Code hides auto-dream behind a feature gate. A small minified function — call it the *gate function* — decides whether the feature is available. Its name changes every release (`i36` → `Kqn` → `Q8n` → …), so this tool never hardcodes it. It matches the function's **stable logic shape** instead. Two shapes have shipped, and the tool tries the newer one first:
 
 ```
+# 2.1.212 and newer — the availability check (the gate was split in two here)
+XXX(){let e=YYY();return e?.enabled===!0||e?.available===!0}
+
+# 2.1.211 and older — a single combined gate with a fallback
 XXX(){let e=YYY();if(e?.enabled===!0||e?.available===!0)return!0;return ZZZ()}
 ```
 
-It rewrites the body to `XXX(){return!0; … }`, padded with spaces to keep the byte length identical so every other offset in the binary stays valid, then re-signs. With the gate always open, your `autoDreamEnabled` setting takes effect and `/memory` renders the toggle.
+In 2.1.212 the single gate was split into the availability check above plus an *enabled* wrapper that reads your `autoDreamEnabled` setting. The tool rewrites the availability function's body to `XXX(){return!0; … }`, padded with spaces to keep the byte length identical so every other offset in the binary stays valid, then re-signs. With the gate always open, your `autoDreamEnabled` setting takes effect and `/memory` renders the toggle.
 
-If a future release changes this logic shape, the script matches **zero** functions and **bails out without touching the binary** — at that point the pattern needs updating.
+If a future release changes both shapes, the script matches **zero** functions and **bails out without touching the binary** — at that point the pattern needs updating.
 
 ## Verify
 

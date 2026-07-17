@@ -44,12 +44,24 @@ data = open(path, 'rb').read()
 # Already patched?
 if re.search(rb'[A-Za-z0-9_$]+\(\)\{return!0;', data):
     print("ALREADY"); sys.exit(0)
-# Match the gate function by its STABLE logic shape, not its volatile minified name:
-#   XXX(){let e=YYY();if(e?.enabled===!0||e?.available===!0)return!0;return ZZZ()}
-pat = (rb'([A-Za-z0-9_$]+)\(\)\{let [A-Za-z0-9_$]+=[A-Za-z0-9_$]+\(\);'
-       rb'if\([A-Za-z0-9_$]+\?\.enabled===!0\|\|[A-Za-z0-9_$]+\?\.available===!0\)'
-       rb'return!0;return [A-Za-z0-9_$]+\(\)\}')
-ms = list(re.finditer(pat, data))
+# Match the gate function by its STABLE logic shape, not its volatile minified name.
+# Two shapes have shipped; try the newer one first, then fall back to the older:
+#   new (>= 2.1.212): XXX(){let e=YYY();return e?.enabled===!0||e?.available===!0}
+#   old (<= 2.1.211): XXX(){let e=YYY();if(e?.enabled===!0||e?.available===!0)return!0;return ZZZ()}
+# In 2.1.212 the single gate was split into this availability check plus an "enabled"
+# wrapper that reads autoDreamEnabled; opening the availability half (below) together
+# with autoDreamEnabled:true (see ensure_setting) turns the feature on either way.
+SHAPES = (
+    rb'([A-Za-z0-9_$]+)\(\)\{let [A-Za-z0-9_$]+=[A-Za-z0-9_$]+\(\);'
+    rb'return [A-Za-z0-9_$]+\?\.enabled===!0\|\|[A-Za-z0-9_$]+\?\.available===!0\}',
+    rb'([A-Za-z0-9_$]+)\(\)\{let [A-Za-z0-9_$]+=[A-Za-z0-9_$]+\(\);'
+    rb'if\([A-Za-z0-9_$]+\?\.enabled===!0\|\|[A-Za-z0-9_$]+\?\.available===!0\)'
+    rb'return!0;return [A-Za-z0-9_$]+\(\)\}',
+)
+ms = []
+for pat in SHAPES:
+    ms = list(re.finditer(pat, data))
+    if ms: break
 if len(ms) != 1:
     print(f"BAIL got={len(ms)}"); sys.exit(0)   # logic changed -> don't touch the binary
 m = ms[0]; old = m.group(0); name = m.group(1)
