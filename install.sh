@@ -38,17 +38,11 @@ if action == "uninstall":
     print("Removed the SessionStart hook.")
     sys.exit(0)
 
-# Fast shell gate: resolve binary, compare to the cached patched-binary path; only
-# spawn the patcher (in the background) when they differ. Whole group is backgrounded
-# with `&`, so the main process forks and returns immediately — no startup delay.
-cmd = (
-    '{ B=$(readlink -f "$(command -v claude)" 2>/dev/null); '
-    'S="${XDG_STATE_HOME:-$HOME/.local/state}/claude-code-auto-dream/patched-binary"; '
-    '[ -n "$B" ] && [ "x$(cat "$S" 2>/dev/null)" != "x$B" ] && '
-    'nohup bash "' + main + '" auto >/dev/null 2>&1 </dev/null; } &'
-)
+# `auto` re-applies whichever mode is active (flag cache and/or binary patch). It is
+# backgrounded with `&`, so the hook forks and returns immediately — no startup delay.
+cmd = '{ nohup bash "' + main + '" auto >/dev/null 2>&1 </dev/null; } &'
 d["hooks"]["SessionStart"].append({"hooks": [{"type": "command", "command": cmd}]})
 json.dump(d, open(p, "w"), indent=2)
-print("Installed SessionStart hook — auto-dream will be re-applied after each Claude Code upgrade.")
+print("Installed SessionStart hook — the flag cache / binary patch is re-applied on every launch.")
 print("(A backup of your settings was saved to ~/.claude/settings.json.bak-auto-dream)")
 PY
