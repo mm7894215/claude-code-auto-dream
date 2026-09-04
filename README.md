@@ -8,21 +8,21 @@ Force-enable Claude Code's hidden **auto-dream** feature (automatic memory conso
 > **Read this first.** This tool modifies the locally-installed Claude Code binary, replaces its code signature with an ad-hoc one, and bypasses a server-side feature gate. This may violate Anthropic's Terms of Service / Usage Policies, which typically prohibit reverse-engineering, modifying, or circumventing technical restrictions. **Use entirely at your own risk.** There is no warranty, and you are responsible for any consequences to your account. The tool does **not** redistribute any Anthropic binary — it only patches the copy already on your machine, and it keeps a backup so you can restore the original at any time.
 
 > [!IMPORTANT]
-> **Claude Code 2.1.246 and newer ship the JavaScript as precompiled bytecode.** The binary patch (`on`) still "succeeds" but has no effect at runtime, so `/memory` shows no toggle. Use **flag mode** (`flag-on`) instead — it edits no binary and survives upgrades. The patch mode is kept for 2.1.245 and older.
+> **Which mode works depends on your exact build, so run `status` first — don't infer it from the version number.** Some releases ship the JavaScript as precompiled bytecode (2.1.246 was the first seen doing it); there the binary patch (`on`) "succeeds" but has no effect at runtime, and `status` reports `patch : n/a — bytecode build`. Other releases don't: 2.1.260 patches and runs fine. Prefer **patch mode** whenever `status` says the binary can be patched, because flag mode disables telemetry and that also disables Remote Control. Fall back to **flag mode** on bytecode builds.
 
 ## What it does
 
 Two modes, pick one:
 
-**Flag mode (`flag-on`) — recommended, all versions.** The gate reads a server-side feature flag (`tengu_onyx_plover`) that Claude Code caches in `~/.claude.json`. Claude Code has a built-in switch to read that cache instead of fetching it: with `DISABLE_TELEMETRY=1` the remote fetch is skipped, and `CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1` makes it fall back to the cached values. So the tool:
+**Flag mode (`flag-on`) — works on every build, including bytecode ones.** The gate reads a server-side feature flag (`tengu_onyx_plover`) that Claude Code caches in `~/.claude.json`. Claude Code has a built-in switch to read that cache instead of fetching it: with `DISABLE_TELEMETRY=1` the remote fetch is skipped, and `CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1` makes it fall back to the cached values. So the tool:
 
 - appends those two `export` lines to your shell startup file (`~/.zshrc` / `~/.bash_profile` / `~/.bashrc`, in a marked block),
 - writes `tengu_onyx_plover: {enabled: true, available: true}` into the flag cache in `~/.claude.json` (backed up once to `~/.claude.json.bak-auto-dream`),
 - sets `"autoDreamEnabled": true` in `~/.claude/settings.json`.
 
-Trade-off: telemetry is off and **all** remote feature flags freeze at their cached values — new server-side rollouts won't reach you until you `flag-off`, and Remote Control (which needs live flag evaluation) is unavailable.
+Trade-off: telemetry is off and **all** remote feature flags freeze at their cached values — new server-side rollouts won't reach you until you `flag-off`. Remote Control is unavailable too, and editing the cache cannot work around it: its gate tests for the *presence* of the `DISABLE_TELEMETRY` variable and refuses to start, whatever the cached flags say.
 
-**Patch mode (`on`) — 2.1.245 and older only.**
+**Patch mode (`on`) — preferred whenever `status` says the binary can be patched.** The only mode that leaves telemetry and remote feature flags alone, so the only one compatible with Remote Control.
 
 - Finds the gate function inside your local `claude` binary by its **logic shape** (not its minified name, which changes every release) and rewrites the body to always return `true` — an **equal-length, in-place** edit, so no other offsets shift.
 - Re-signs the binary ad-hoc (required on macOS after any modification).
@@ -47,11 +47,11 @@ chmod +x claude-auto-dream.sh install.sh
 ## Usage
 
 ```bash
-# Flag mode (recommended)
+# Flag mode (for bytecode builds; turns telemetry and Remote Control off)
 ./claude-auto-dream.sh flag-on    # env vars + flag cache + settings
 ./claude-auto-dream.sh flag-off   # undo
 
-# Patch mode (Claude Code <= 2.1.245)
+# Patch mode (preferred when `status` says the binary can be patched)
 ./claude-auto-dream.sh on         # patch the current binary
 ./claude-auto-dream.sh off        # restore the original binary
 
@@ -98,7 +98,9 @@ In 2.1.212 the single gate was split into the availability check above plus an *
 
 If a future release changes both shapes, the script matches **zero** functions and **bails out without touching the binary** — at that point the pattern needs updating.
 
-**Why it stopped working in 2.1.246:** the Bun single-file executable now embeds the JavaScript as precompiled JSC bytecode next to the source text, and the runtime executes the bytecode. Rewriting the source text therefore changes nothing. The script detects a bytecode build (the gate's minified name shows up in the bytecode's identifier table) and refuses to patch.
+**Bytecode builds:** some Bun single-file executables embed the JavaScript as precompiled JSC bytecode next to the source text and execute the bytecode, so rewriting the source text changes nothing. 2.1.246 was the first release seen doing this, but it is not a one-way door — 2.1.260 carries no bytecode for the gate and patches normally. The script detects the bytecode case (the gate's minified name shows up in the bytecode's identifier table) and refuses to patch, so treat `status` as the authority.
+
+To settle it yourself on a new release, patch a **copy** of the binary instead of the real one: replace the `(Claude Code)` literal with an equal-length `(Claude C0de)`, re-sign the copy with `codesign --force --sign -`, then run `./copy --version`. If the output changes, the runtime is reading the embedded source text and a logic patch will take effect too.
 
 ## Verify
 
@@ -121,7 +123,7 @@ Then in a session, `/memory` shows the Auto-dream toggle.
 
 - After patching, the binary carries an **ad-hoc signature** instead of Anthropic's. Fine for local use, but managed devices (MDM) may block ad-hoc binaries.
 - Flag mode turns telemetry off and freezes remote feature flags for **every** Claude Code session on the machine (see trade-off above). `flag-off` reverses it.
-- Tested on Claude Code 2.1.x on Apple Silicon (flag mode on 2.1.246, patch mode up to 2.1.245). Other platforms and versions should work as long as the gate logic shape holds, but are not guaranteed.
+- Tested on Claude Code 2.1.x on Apple Silicon (patch mode up to 2.1.245 and again on 2.1.260, flag mode on 2.1.246). Other platforms and versions should work as long as the gate logic shape holds, but are not guaranteed.
 - This repository ships **scripts only** — no Anthropic binaries are included or redistributed.
 
 ## License
